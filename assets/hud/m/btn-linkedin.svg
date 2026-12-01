@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 116 44" width="116" height="44" role="img" aria-labelledby="t d">
+<title id="t">Connect on LinkedIn</title><desc id="d">Connect on LinkedIn</desc>
+<style>
+text{font-family:'JetBrains Mono','Cascadia Mono','SF Mono',Consolas,'DejaVu Sans Mono','Liberation Mono',Menlo,monospace;font-variant-ligatures:none}
+@keyframes draw{from{stroke-dashoffset:100}to{stroke-dashoffset:0}}
+@keyframes type{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes fade{from{opacity:0}}
+@keyframes blink{0%,49.9%{opacity:1}50%,100%{opacity:0}}
+@keyframes pulse{0%,100%{opacity:.25}50%{opacity:1}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes spinr{to{transform:rotate(-360deg)}}
+@keyframes eq{0%,100%{transform:scaleY(.15)}50%{transform:scaleY(1)}}
+@keyframes growx{from{transform:scaleX(0)}}
+@keyframes growy{from{transform:scaleY(0)}}
+@keyframes odo{from{transform:translateY(0)}}
+@keyframes bootin{0%{opacity:0}12%{opacity:1}18%{opacity:.1}26%{opacity:1}34%{opacity:.35}42%,100%{opacity:1}}
+@keyframes ping{from{transform:scale(1);opacity:.9}to{transform:scale(2.6);opacity:0}}
+@keyframes blip{0%{opacity:1}30%{opacity:.25}70%,100%{opacity:0}}
+@keyframes flick{0%,100%{opacity:1}1.5%{opacity:.78}3%{opacity:1}4.5%{opacity:.9}6%{opacity:1}}
+.gx{transform-box:fill-box;transform-origin:0 50%}
+.gy{transform-box:fill-box;transform-origin:50% 100%}
+.gc{transform-box:fill-box;transform-origin:50% 50%}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+@keyframes bj{0%,86%{transform:translate(0px,0px);opacity:1}86.6%{transform:translate(0.51px,-0.6px);opacity:1}87.8%{transform:translate(1.92px,0.56px);opacity:0.55}89%{transform:translate(0.45px,0.26px);opacity:1}90.2%{transform:translate(1.98px,-0.05px);opacity:1}91.4%{transform:translate(-1.44px,-0.12px);opacity:0.55}92%,100%{transform:translate(0px,0px);opacity:1}}
+@keyframes sheen{0%{transform:translateX(0px)}35%,100%{transform:translateX(236px)}}
+@keyframes bg0{0%,86%{opacity:0;transform:translateX(0px)}87%{opacity:1;transform:translateX(-3px)}89%{opacity:0}90%{opacity:.8;transform:translateX(3px)}92%,100%{opacity:0;transform:translateX(0px)}}
+@keyframes bg1{0%,86%{opacity:0;transform:translateX(0px)}87%{opacity:1;transform:translateX(3px)}89%{opacity:0}90%{opacity:.8;transform:translateX(-3px)}92%,100%{opacity:0;transform:translateX(0px)}}</style>
+<defs><clipPath id="bc"><path d="M1 10L10 1L115 1L115 34L106 43L1 43Z"/></clipPath></defs>
+<g style="animation:bj 7.8s steps(1,end) 0.6s infinite backwards"><path d="M1 10L10 1L115 1L115 34L106 43L1 43Z" fill="none" stroke="#00E5FF" stroke-width="1.5" style="animation:bg0 7.8s steps(1,end) 0.6s infinite backwards"/><path d="M1 10L10 1L115 1L115 34L106 43L1 43Z" fill="none" stroke="#FF2E63" stroke-width="1.5" style="animation:bg1 7.8s steps(1,end) 0.6s infinite backwards"/><path d="M1 10L10 1L115 1L115 34L106 43L1 43Z" fill="#F5E400"/><rect x="12" y="13" width="18" height="18" rx="2" fill="#05070B"/><text x="21" y="26.5" font-size="11.5" font-weight="700" text-anchor="middle" fill="#F5E400">in</text><text x="39" y="26.6" font-size="11.5" fill="#05070B" font-weight="700" textLength="62.9" lengthAdjust="spacing">LINKEDIN</text><g clip-path="url(#bc)"><g transform="skewX(-22)"><rect x="-60" y="0" width="34" height="44" fill="#fff" fill-opacity="0.45" style="animation:sheen 4.2s cubic-bezier(.5,0,.3,1) 1.4s infinite backwards"/></g></g><path d="M115 30V34L106 43H102" fill="none" stroke="#05070B" stroke-width="2" style="animation:blink 1.4s linear 0.1s infinite backwards"/></g>
+</svg>

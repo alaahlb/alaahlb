@@ -247,7 +247,7 @@ function noiseKF(ctx, name, seed) {
 
 /* ── shared chrome ────────────────────────────────────────────────────────── */
 function frame(ctx, { cut = 18, glows = [] } = {}) {
-  const h = ctx.h;
+  const h = ctx.h, W = ctx.w;
   const d = cham(0.5, 0.5, W - 1, h - 1, cut, 'tl br');
   ctx.def(`<clipPath id="pc"><path d="${d}"/></clipPath>`);
   ctx.def(`<pattern id="grid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="${C.cyn}" stroke-opacity=".055"/></pattern>`);
@@ -272,7 +272,7 @@ function frame(ctx, { cut = 18, glows = [] } = {}) {
   return { back, front };
 }
 function header(ctx, idx, title, right) {
-  const size = 12, ls = 2.4, label = `${idx} // ${title}`;
+  const W = ctx.w, size = 12, ls = 2.4, label = `${idx} // ${title}`;
   const x0 = 26, y0 = 16, th = 26, mid = y0 + th / 2;
   const tabR = x0 + tw(label, size, ls) + 30;
   let s = `<path d="M${x0} ${y0}H${f1(tabR)}L${f1(tabR + 13)} ${mid}L${f1(tabR)} ${y0 + th}H${x0}Z" fill="${C.yel}" style="${A('bootin', 0.9, 0.1)}"/>`;
@@ -333,14 +333,47 @@ const GLYPHS = {
   B: { w: 78, d: 'M0 0H62L78 16V36L70 44L78 52V84L62 100H0ZM20 20H58V36H20ZM20 56H58V80H20Z' },
   I: { w: 20, d: 'M0 0H20V100H0Z' },
 };
-function wordmark(word) {
+function wordmark(word, id = 'wm') {
   let x = 0, parts = '';
   for (const ch of word) {
     if (ch === ' ') { x += 24; continue; } // 36-unit word gap (12 already added)
     parts += `<path transform="translate(${x} 0)" d="${GLYPHS[ch].d}"/>`;
     x += GLYPHS[ch].w + 12;
   }
-  return { def: `<g id="wm" fill-rule="evenodd">${parts}</g>`, width: x - 12 };
+  return { def: `<g id="${id}" fill-rule="evenodd">${parts}</g>`, width: x - 12 };
+}
+
+/** radar reticle: rotating rings, a sweep, and blips phase-locked to the sweep. R scales it. */
+function reticle(ctx, CX, CY, R = 1, { label = 10, sub = 9.5 } = {}) {
+  const k = (v) => f1(v * R);
+  const rot = (dur, rev = false) => `transform-box:view-box;transform-origin:${CX}px ${CY}px;${A(rev ? 'spinr' : 'spin', dur, 0, 'linear', 'infinite')}`;
+  let s = `<circle cx="${CX}" cy="${CY}" r="${k(134)}" fill="none" stroke="${C.cyn}" stroke-opacity=".45" stroke-dasharray="2 7" style="${rot(46)}"/>`;
+  let ticks = '';
+  for (let a = 0; a < 360; a += 6) {
+    const r1 = (a % 30 === 0 ? 104 : 110) * R, r2 = 117 * R, rad = (a * Math.PI) / 180;
+    ticks += `<line x1="${f1(CX + r1 * Math.cos(rad))}" y1="${f1(CY + r1 * Math.sin(rad))}" x2="${f1(CX + r2 * Math.cos(rad))}" y2="${f1(CY + r2 * Math.sin(rad))}"/>`;
+  }
+  s += `<g stroke="${C.yel}" stroke-opacity=".5" style="${rot(80, true)}">${ticks}</g>`;
+  s += `<circle cx="${CX}" cy="${CY}" r="${k(96)}" fill="none" stroke="${C.cyn}" stroke-width="2.5" pathLength="100" stroke-dasharray="18 7 11 15 24 25" style="${rot(14)}"/>`;
+  s += `<circle cx="${CX}" cy="${CY}" r="${k(72)}" fill="none" stroke="${C.line2}"/><circle cx="${CX}" cy="${CY}" r="${k(40)}" fill="none" stroke="${C.line2}" stroke-dasharray="3 5"/>`;
+  s += `<g stroke="${C.cyn}" stroke-opacity=".35"><line x1="${f1(CX - 128 * R)}" y1="${CY}" x2="${f1(CX - 50 * R)}" y2="${CY}"/><line x1="${f1(CX + 50 * R)}" y1="${CY}" x2="${f1(CX + 128 * R)}" y2="${CY}"/><line x1="${CX}" y1="${f1(CY - 128 * R)}" x2="${CX}" y2="${f1(CY - 50 * R)}"/><line x1="${CX}" y1="${f1(CY + 50 * R)}" x2="${CX}" y2="${f1(CY + 128 * R)}"/></g>`;
+  const SW = 3.6, SR = k(94);
+  let wedges = '';
+  for (let i = 0; i < 9; i++) wedges += `<path d="${sector(CX, CY, SR, -(i + 1) * 6, -i * 6)}" fill="${C.cyn}" fill-opacity="${f1(0.28 * (1 - i / 9))}"/>`;
+  s += `<g style="${rot(SW)}">${wedges}<line x1="${CX}" y1="${CY}" x2="${f1(CX + SR)}" y2="${CY}" stroke="${C.cyn}" stroke-width="1.5"/></g>`;
+  // blips light up exactly as the sweep passes their bearing
+  [[38, 62, C.red], [121, 48, C.yel], [205, 78, C.cyn], [262, 30, C.red], [318, 70, C.yel]].forEach(([ang, r, col]) => {
+    const rad = (ang * Math.PI) / 180, bx = CX + r * R * Math.cos(rad), by = CY + r * R * Math.sin(rad);
+    const st = A('blip', SW, (ang / 360) * SW - SW, 'ease-out', 'infinite');
+    s += `<circle cx="${f1(bx)}" cy="${f1(by)}" r="3.4" fill="${col}" style="${st}"/><circle cx="${f1(bx)}" cy="${f1(by)}" r="7" fill="none" stroke="${col}" stroke-opacity=".6" style="${st}"/>`;
+  });
+  s += `<circle cx="${CX}" cy="${CY}" r="3.5" fill="${C.yel}"/><circle class="gc" cx="${CX}" cy="${CY}" r="9" fill="none" stroke="${C.yel}" style="${A('ping', 2.4, 0, 'ease-out', 'infinite')}"/>`;
+  const bx1 = f1(CX - 140 * R), by1 = f1(CY - 140 * R), bx2 = f1(CX + 140 * R), by2 = f1(CY + 140 * R), bl = f1(22 * R);
+  s += `<path d="M${bx1} ${f1(by1 + bl)}V${by1}H${f1(bx1 + bl)}M${f1(bx2 - bl)} ${by1}H${bx2}V${f1(by1 + bl)}M${bx2} ${f1(by2 - bl)}V${by2}H${f1(bx2 - bl)}M${f1(bx1 + bl)} ${by2}H${bx1}V${f1(by2 - bl)}" fill="none" stroke="${C.yel}" stroke-width="2" pathLength="100" style="stroke-dasharray:100;${A('draw', 0.9, 0.3, 'ease-out')}"/>`;
+  s += text('SCAN // ACTIVE', bx1, by1 - 8, { size: label, ls: 2, fill: C.yel });
+  s += text('TRACKING 05', bx2, by1 - 8, { size: label, ls: 2, fill: C.mut, anchor: 'end' });
+  s += text('AZ 000-360 // R 120', bx2, by2 + 15, { size: sub, ls: 1.5, fill: C.dim, anchor: 'end' });
+  return { s, box: [bx1, by1, bx2, by2] };
 }
 
 /* ══ 1 · HERO ════════════════════════════════════════════════════════════════ */
@@ -416,33 +449,9 @@ function hero() {
   check(chx <= 600, 'status chips run into the reticle');
 
   // reticle
-  const rot = (dur, rev = false) => `transform-box:view-box;transform-origin:${CX}px ${CY}px;${A(rev ? 'spinr' : 'spin', dur, 0, 'linear', 'infinite')}`;
-  s += `<circle cx="${CX}" cy="${CY}" r="134" fill="none" stroke="${C.cyn}" stroke-opacity=".45" stroke-dasharray="2 7" style="${rot(46)}"/>`;
-  let ticks = '';
-  for (let a = 0; a < 360; a += 6) {
-    const r1 = a % 30 === 0 ? 104 : 110, rad = (a * Math.PI) / 180;
-    ticks += `<line x1="${f1(CX + r1 * Math.cos(rad))}" y1="${f1(CY + r1 * Math.sin(rad))}" x2="${f1(CX + 117 * Math.cos(rad))}" y2="${f1(CY + 117 * Math.sin(rad))}"/>`;
-  }
-  s += `<g stroke="${C.yel}" stroke-opacity=".5" style="${rot(80, true)}">${ticks}</g>`;
-  s += `<circle cx="${CX}" cy="${CY}" r="96" fill="none" stroke="${C.cyn}" stroke-width="2.5" pathLength="100" stroke-dasharray="18 7 11 15 24 25" style="${rot(14)}"/>`;
-  s += `<circle cx="${CX}" cy="${CY}" r="72" fill="none" stroke="${C.line2}"/><circle cx="${CX}" cy="${CY}" r="40" fill="none" stroke="${C.line2}" stroke-dasharray="3 5"/>`;
-  s += `<g stroke="${C.cyn}" stroke-opacity=".35"><line x1="${CX - 128}" y1="${CY}" x2="${CX - 50}" y2="${CY}"/><line x1="${CX + 50}" y1="${CY}" x2="${CX + 128}" y2="${CY}"/><line x1="${CX}" y1="${CY - 128}" x2="${CX}" y2="${CY - 50}"/><line x1="${CX}" y1="${CY + 50}" x2="${CX}" y2="${CY + 128}"/></g>`;
-  const SW = 3.6, R = 94;
-  let wedges = '';
-  for (let i = 0; i < 9; i++) wedges += `<path d="${sector(CX, CY, R, -(i + 1) * 6, -i * 6)}" fill="${C.cyn}" fill-opacity="${f1(0.28 * (1 - i / 9))}"/>`;
-  s += `<g style="${rot(SW)}">${wedges}<line x1="${CX}" y1="${CY}" x2="${CX + R}" y2="${CY}" stroke="${C.cyn}" stroke-width="1.5"/></g>`;
-  // blips light up exactly as the sweep passes their bearing
-  [[38, 62, C.red], [121, 48, C.yel], [205, 78, C.cyn], [262, 30, C.red], [318, 70, C.yel]].forEach(([ang, r, col]) => {
-    const rad = (ang * Math.PI) / 180, bx = CX + r * Math.cos(rad), by = CY + r * Math.sin(rad);
-    const st = A('blip', SW, (ang / 360) * SW - SW, 'ease-out', 'infinite');
-    s += `<circle cx="${f1(bx)}" cy="${f1(by)}" r="3.4" fill="${col}" style="${st}"/><circle cx="${f1(bx)}" cy="${f1(by)}" r="7" fill="none" stroke="${col}" stroke-opacity=".6" style="${st}"/>`;
-  });
-  s += `<circle cx="${CX}" cy="${CY}" r="3.5" fill="${C.yel}"/><circle class="gc" cx="${CX}" cy="${CY}" r="9" fill="none" stroke="${C.yel}" style="${A('ping', 2.4, 0, 'ease-out', 'infinite')}"/>`;
-  const [bx1, by1, bx2, by2, bl] = [650, 74, 930, 354, 22];
-  s += `<path d="M${bx1} ${by1 + bl}V${by1}H${bx1 + bl}M${bx2 - bl} ${by1}H${bx2}V${by1 + bl}M${bx2} ${by2 - bl}V${by2}H${bx2 - bl}M${bx1 + bl} ${by2}H${bx1}V${by2 - bl}" fill="none" stroke="${C.yel}" stroke-width="2" pathLength="100" style="stroke-dasharray:100;${A('draw', 0.9, 0.3, 'ease-out')}"/>`;
-  s += text('SCAN // ACTIVE', bx1, by1 - 8, { size: 10, ls: 2, fill: C.yel });
-  s += text('TRACKING 05', bx2, by1 - 8, { size: 10, ls: 2, fill: C.mut, anchor: 'end' });
-  s += text('AZ 000-360 // R 120', bx2, by2 + 15, { size: 9.5, ls: 1.5, fill: C.dim, anchor: 'end' });
+  const ret = reticle(ctx, CX, CY);
+  s += ret.s;
+  const [, by1, , by2] = ret.box;
 
   // hex streams beside the reticle
   ctx.def(`<clipPath id="hx"><rect x="944" y="${by1}" width="40" height="${by2 - by1}"/></clipPath>`);
@@ -481,18 +490,20 @@ function hero() {
 
 /* ══ buttons ═════════════════════════════════════════════════════════════════ */
 const OCTOCAT = 'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.012 8.012 0 0 0 16 8c0-4.42-3.58-8-8-8z';
-function button({ label, icon, solid = false, col = C.cyn, seed, aria }) {
-  const h = 44, size = 13, ls = 1.6, iconW = icon === 'flag' ? 28 : 18;
-  const w = Math.ceil(16 + iconW + 11 + tw(label, size, ls) + 18);
+function button({ label, icon, solid = false, col = C.cyn, seed, aria, compact = false }) {
+  // compact = the mobile variant: same 44px height, smaller label, tighter padding
+  const h = 44, size = compact ? 11.5 : 13, ls = compact ? 1.1 : 1.6, iconW = icon === 'flag' ? 28 : 18;
+  const px = compact ? 12 : 16, gap = compact ? 9 : 11, padR = compact ? 14 : 18;
+  const w = Math.ceil(px + iconW + gap + tw(label, size, ls) + padR);
   const ctx = new Ctx(h, w);
   const d = cham(1, 1, w - 2, h - 2, 9, 'tl br');
   ctx.def(`<clipPath id="bc"><path d="${d}"/></clipPath>`);
   const fg = solid ? C.ink : col, iy = (h - 18) / 2;
   const icons = {
-    in: `<rect x="16" y="${iy}" width="18" height="18" rx="2" fill="${fg}"/><text x="25" y="${iy + 13.5}" font-size="11.5" font-weight="700" text-anchor="middle" fill="${solid ? C.yel : C.ink}">in</text>`,
-    gh: `<path transform="translate(17 ${iy + 1})" fill="${fg}" d="${OCTOCAT}"/>`,
-    mail: `<rect x="16" y="${iy + 2.5}" width="18" height="13" rx="1.5" fill="none" stroke="${fg}" stroke-width="1.8"/><path d="M17 ${iy + 4}L25 ${iy + 10}L33 ${iy + 4}" fill="none" stroke="${fg}" stroke-width="1.8"/>`,
-    flag: `<rect x="16" y="${h / 2 - 7}" width="7" height="14" fill="#FF0000"/><rect x="23" y="${h / 2 - 7}" width="21" height="4.67" fill="#00732F"/><rect x="23" y="${f1(h / 2 - 2.33)}" width="21" height="4.67" fill="#FFFFFF"/><rect x="23" y="${f1(h / 2 + 2.33)}" width="21" height="4.67" fill="#000000"/><rect x="16" y="${h / 2 - 7}" width="28" height="14" fill="none" stroke="${C.txt}" stroke-opacity=".5"/>`,
+    in: `<rect x="${px}" y="${iy}" width="18" height="18" rx="2" fill="${fg}"/><text x="${px + 9}" y="${iy + 13.5}" font-size="11.5" font-weight="700" text-anchor="middle" fill="${solid ? C.yel : C.ink}">in</text>`,
+    gh: `<path transform="translate(${px + 1} ${iy + 1})" fill="${fg}" d="${OCTOCAT}"/>`,
+    mail: `<rect x="${px}" y="${iy + 2.5}" width="18" height="13" rx="1.5" fill="none" stroke="${fg}" stroke-width="1.8"/><path d="M${px + 1} ${iy + 4}L${px + 9} ${iy + 10}L${px + 17} ${iy + 4}" fill="none" stroke="${fg}" stroke-width="1.8"/>`,
+    flag: `<rect x="${px}" y="${h / 2 - 7}" width="7" height="14" fill="#FF0000"/><rect x="${px + 7}" y="${h / 2 - 7}" width="21" height="4.67" fill="#00732F"/><rect x="${px + 7}" y="${f1(h / 2 - 2.33)}" width="21" height="4.67" fill="#FFFFFF"/><rect x="${px + 7}" y="${f1(h / 2 + 2.33)}" width="21" height="4.67" fill="#000000"/><rect x="${px}" y="${h / 2 - 7}" width="28" height="14" fill="none" stroke="${C.txt}" stroke-opacity=".5"/>`,
   };
   const per = 6.5 + (seed % 3) * 1.3;
   const jk = jitterKF(ctx, 'bj', seed, { at: 0.86, span: 0.06, dx: 5 });
@@ -507,7 +518,7 @@ function button({ label, icon, solid = false, col = C.cyn, seed, aria }) {
     ? `<path d="${d}" fill="${C.yel}"/>`
     : `<path d="${d}" fill="${C.panel}"/><path d="${d}" fill="none" stroke="${col}" stroke-opacity=".85" stroke-width="1.5" pathLength="100" style="stroke-dasharray:100;${A('draw', 1, 0.1, 'ease-out')}"/>`;
   s += icons[icon];
-  s += text(label, 16 + iconW + 11, h / 2 + 4.6, { size, ls, fill: fg, weight: 700 });
+  s += text(label, px + iconW + gap, h / 2 + 4.6, { size, ls, fill: fg, weight: 700 });
   s += `<g clip-path="url(#bc)"><g transform="skewX(-22)"><rect x="-60" y="0" width="34" height="${h}" fill="#fff" fill-opacity="${solid ? 0.45 : 0.14}" style="${A(sk, 4.2, 1 + (seed % 4) * 0.4, 'cubic-bezier(.5,0,.3,1)', 'infinite')}"/></g></g>`;
   s += `<path d="M${w - 1} ${h - 14}V${h - 10}L${w - 10} ${h - 1}H${w - 14}" fill="none" stroke="${solid ? C.ink : C.yel}" stroke-width="2" style="${A('blink', 1.4, seed * 0.1, 'linear', 'infinite')}"/>`;
   s += '</g>';
@@ -723,7 +734,329 @@ function eot() {
   return doc(ctx, 'End of transmission', `${big} Reach Alaa on LinkedIn or GitHub: alaahlb.`, s);
 }
 
-/* ── build ────────────────────────────────────────────────────────────────── */
+/* ══ MOBILE — served to viewports ≤ 600px via <picture><source media> ═════════
+ * A 420-unit canvas renders close to 1:1 in a phone's ~330-400px README column,
+ * so text stays legible. These are re-layouts, not resizes: one column, the
+ * deployment table becomes stacked entries, the name splits over two lines.  */
+const MW = 420, MX = 24, MIN = MW - MX * 2; // canvas width, side margin, inner width
+
+/** chips that wrap onto new rows; pure, so it can also be called just to measure */
+function chipsFlow(items, x, y, maxW, delay, { size = 9.5, ls = 1, padX = 8, gap = 6, h = 19, rowGap = 7 } = {}) {
+  let cx = x, cy = y, s = '';
+  items.forEach((t, k) => {
+    const w = tw(t, size, ls) + padX * 2;
+    check(w <= maxW, `chip wider than its row: ${t}`);
+    if (cx > x && cx + w > x + maxW) { cx = x; cy += h + rowGap; }
+    s += `<g style="${A('fade', 0.25, delay + k * 0.08)}"><path d="${cham(cx, cy, w, h, 5, 'tl br')}" fill="${C.cyn}" fill-opacity=".05" stroke="${C.line2}"/>${text(t, cx + padX, cy + 13.5, { size, ls, fill: C.mut })}</g>`;
+    cx += w + gap;
+  });
+  return { s, h: cy - y + h };
+}
+
+function mHero() {
+  const ctx = new Ctx(866, MW);
+  const CX = MW / 2, CY = 640, R = 0.75;
+  const fr = frame(ctx, { glows: [[100, 240, 260, C.yel, 0.08], [CX, CY, 220, C.cyn, 0.1]] });
+  let s = fr.back + `<g style="${A('flick', 9, 4, 'linear', 'infinite')}">`;
+
+  // top bar
+  s += `<path d="M1 18L18 1H${MW - 1}V34H1Z" fill="${C.strip}"/><line x1="1" y1="34" x2="${MW - 1}" y2="34" stroke="${C.line2}"/>`;
+  s += `<rect x="${MX}" y="13" width="7" height="7" fill="${C.yel}" style="${A('pulse', 1.8, 0, 'ease-in-out', 'infinite')}"/>`;
+  s += text('SYS://OPERATOR', 38, 21, { size: 10, ls: 1.8, fill: C.yel });
+  for (let i = 0; i < 5; i++) {
+    const bh = 3.5 + i * 2;
+    s += `<rect x="${196 + i * 5}" y="${f1(24 - bh)}" width="3" height="${bh}" fill="${C.cyn}" style="${A('pulse', 1.4, -i * 0.18, 'steps(2,end)', 'infinite')}"/>`;
+  }
+  const live = 'LIVE // GMT+4';
+  s += `<circle cx="${f1(MW - MX - tw(live, 10, 1.8) - 11)}" cy="17.5" r="3.2" fill="${C.red}" style="${A('blink', 1.2, 0, 'linear', 'infinite')}"/>`;
+  s += text(live, MW - MX, 21, { size: 10, ls: 1.8, fill: C.mut, anchor: 'end' });
+
+  // boot log, shortened to fit
+  const pad = (t, n) => t + '.'.repeat(Math.max(0, n - t.length));
+  const BS = 11, ok = [' [ OK ]', C.grn];
+  const log = [
+    [['> ', C.yel], [pad('uplink.open uae-01 ', 28), C.mut], ok],
+    [['> ', C.yel], [pad('auth.handshake ', 28), C.mut], ok],
+    [['> ', C.yel], ['decrypt profile.bin', C.mut]],
+    [['> ', C.yel], [pad('mount /ops /stack /stats ', 28), C.mut], ok],
+  ];
+  const T0 = [0.15, 0.55, 0.9, 1.6], TD = [0.35, 0.3, 0.25, 0.3];
+  log.forEach((parts, i) => {
+    const all = parts.map((p) => p[0]).join('');
+    check(tw(all, BS) <= MIN, `mobile boot line too long: ${all}`);
+    s += textParts(parts, MX, 60 + i * 19, { size: BS, style: typeA(all, TD[i], T0[i]) });
+  });
+  const barX = MX + tw('> decrypt profile.bin', BS) + 10, barY = 60 + 2 * 19;
+  s += `<rect x="${f1(barX)}" y="${barY - 9}" width="110" height="10" fill="none" stroke="${C.line2}"/>`;
+  s += `<rect class="gx" x="${f1(barX + 2)}" y="${barY - 7}" width="106" height="6" fill="url(#seg)" style="${A('growx', 0.45, 1.15, 'steps(10,end)')}"/>`;
+  s += text('100%', barX + 118, barY, { size: BS, fill: C.grn, style: A('fade', 0.01, 1.6, 'steps(1,end)') });
+
+  // the name over two lines — bigger on a phone than on desktop
+  const w1 = wordmark('ALAA', 'wm1'), w2 = wordmark('HALABI', 'wm2'), NS = 0.78;
+  check(MX + w2.width * NS <= MW - MX, 'mobile wordmark too wide');
+  ctx.def(w1.def + w2.def);
+  ctx.def(`<mask id="cut" maskUnits="userSpaceOnUse" x="-60" y="-20" width="600" height="140"><rect x="-60" y="-20" width="600" height="140" fill="#fff"/><rect x="-60" y="72" width="600" height="3.5" fill="#000"/></mask>`);
+  s += `<rect x="${MX}" y="136" width="3" height="11" fill="${C.yel}"/>`;
+  s += text('OPERATOR', MX + 10, 146, { size: 10.5, ls: 3, fill: C.yel, style: A('fade', 0.01, 1.85, 'steps(1,end)') });
+  s += `<line x1="${f1(MX + 10 + tw('OPERATOR', 10.5, 3) + 12)}" y1="142" x2="${MW - MX}" y2="142" stroke="${C.line2}"/>`;
+  [['wm1', 158, 11, 1.95], ['wm2', 252, 12, 2.1]].forEach(([id, y, seed, delay]) => {
+    s += `<g transform="translate(${MX} ${y}) scale(${NS})" mask="url(#cut)"><g style="${A('bootin', 0.9, delay)}">`;
+    s += `<use href="#${id}" x="-4" fill="${C.cyn}" fill-opacity=".5"/><use href="#${id}" x="4" fill="${C.red}" fill-opacity=".45"/>`;
+    s += glitch(ctx, (col) => `<use href="#${id}" fill="${col || C.yel}"/>`, { seed, period: 5.2 + (seed - 11) * 1.3, delay, at: 0.18, dx: 16 });
+    s += '</g></g>';
+  });
+  s += `<rect class="gx" x="${MX}" y="344" width="120" height="4" fill="${C.yel}" style="${A('growx', 0.5, 2.3, 'cubic-bezier(.2,.8,.2,1)')}"/>`;
+  s += `<line x1="${MX + 128}" y1="346" x2="${MW - MX}" y2="346" stroke="${C.line2}"/>`;
+  for (let i = 0; i < 6; i++) s += `<rect x="${MX + 136 + i * 9}" y="343" width="5" height="6" fill="${C.cyn}" style="${A('pulse', 1.2, i * 0.15, 'steps(2,end)', 'infinite')}"/>`;
+
+  // role, tagline, status chips
+  const role = ['SOFTWARE & AI ENGINEER', '// DIGITAL SYSTEMS BUILDER'], tag = ['I build software that removes work', 'instead of adding it.'];
+  role.forEach((t, i) => { check(tw(t, 13, 1.3) <= MIN, `mobile role too long: ${t}`); s += text(t, MX, 376 + i * 20, { size: 13, ls: 1.3, fill: C.cyn, style: typeA(t, 0.45, 2.4 + i * 0.45) }); });
+  tag.forEach((t, i) => { check(tw(t, 14) <= MIN, `mobile tagline too long: ${t}`); s += text(t, MX, 428 + i * 21, { size: 14, fill: C.txt, style: typeA(t, 0.45, 3.3 + i * 0.45) }); });
+  let chx = MX;
+  [['ONLINE', C.grn, true], ['LOC: UAE', C.cyn], ['OPEN TO COLLABORATE', C.yel]].forEach(([label, col, dot], k) => {
+    const w = tw(label, 11, 1.5) + 24 + (dot ? 14 : 0);
+    s += `<g style="${A('fade', 0.25, 4.1 + k * 0.15)}"><path d="${cham(chx, 466, w, 26, 6, 'tl br')}" fill="${col}" fill-opacity=".07" stroke="${col}" stroke-opacity=".65"/>`;
+    if (dot) s += led(chx + 14, 479, col, 0);
+    s += text(label, chx + 12 + (dot ? 14 : 0), 483, { size: 11, ls: 1.5, fill: col }) + '</g>';
+    chx += w + 10;
+  });
+  check(chx - 10 <= MW - MX, 'mobile status chips overflow');
+
+  // reticle, flanked by hex streams
+  const ret = reticle(ctx, CX, CY, R, { label: 9.5, sub: 9 });
+  s += ret.s;
+  const [, by1, , by2] = ret.box;
+  ctx.def(`<clipPath id="hx"><rect x="${MX}" y="${by1}" width="${MIN}" height="${f1(by2 - by1)}"/></clipPath>`);
+  const hr = rng(5), n = 16, colH = n * 14;
+  check(colH >= by2 - by1, 'mobile hex column shorter than its window');
+  const hk = ctx.kf('hx', `from{transform:translateY(0px)}to{transform:translateY(-${colH}px)}`);
+  for (const [x, dur] of [[30, 9], [376, 13]]) {
+    let col = '';
+    for (let i = 0; i < n; i++) col += text(Math.floor(hr() * 256).toString(16).toUpperCase().padStart(2, '0'), x, i * 14, { size: 9.5, fill: i % 9 === 4 ? C.yel : C.dim, fit: false });
+    s += `<g clip-path="url(#hx)"><g style="${A(hk, dur, 0, 'linear', 'infinite')}"><g transform="translate(0 ${f1(by1 + 12)})">${col}</g><g transform="translate(0 ${f1(by1 + 12 + colH)})">${col}</g></g></g>`;
+  }
+  const er = rng(77);
+  for (let i = 0; i < 22; i++) {
+    s += `<rect class="gy" x="${100 + i * 10}" y="772" width="6" height="18" fill="${i % 7 === 3 ? C.yel : C.cyn}" fill-opacity=".85" style="${A('eq', 0.55 + er() * 0.9, -er() * 2, 'ease-in-out', 'infinite')}"/>`;
+  }
+
+  // ticker + hazard band
+  const TICK = DATA.ticker.join('  //  ') + '  //  ', tsz = 9.5, tls = 1.8;
+  const copyW = tw(TICK, tsz, tls) + tls;
+  ctx.def(`<clipPath id="tk"><rect x="21" y="804" width="${MW - 42}" height="22"/></clipPath>`);
+  s += `<rect x="20" y="804" width="${MW - 40}" height="22" fill="${C.strip}" stroke="${C.line2}"/>`;
+  const mk = ctx.kf('marq', `from{transform:translateX(0px)}to{transform:translateX(-${f1(copyW)}px)}`);
+  s += `<g clip-path="url(#tk)"><g style="${A(mk, copyW / 34, 0, 'linear', 'infinite')}">${text(TICK, 30, 819, { size: tsz, ls: tls, fill: C.mut })}${text(TICK, 30 + copyW, 819, { size: tsz, ls: tls, fill: C.mut })}</g></g>`;
+  s += stripes(ctx, 'st', 20, 838, 140, 14);
+  s += text('ALL SYSTEMS NOMINAL', 172, 849, { size: 9, ls: 1.6, fill: C.mut });
+  s += text('AH-00', MW - MX, 849, { size: 9, ls: 1.5, fill: C.dim, anchor: 'end' });
+
+  s += noise(ctx, 31, 6, [MX, 40, MIN, 760]);
+  s += '</g>' + fr.front;
+  return doc(ctx, 'Alaa Halabi — operator profile',
+    `Alaa Halabi. ${DATA.role}. ${DATA.tagline} Based in the UAE, open to collaborate.`, s);
+}
+
+function mProfile() {
+  const ctx = new Ctx(508, MW);
+  const fr = frame(ctx, { glows: [[110, 200, 260, C.yel, 0.05]] });
+  let s = fr.back + header(ctx, '01', 'PROFILE', 'DOSSIER');
+  const mission = [
+    'I turn manual processes into software',
+    'that runs itself: agency platforms,',
+    'local-first desktop apps, scrapers,',
+    'browser tools and immersive 3D sites.',
+    '',
+    'One place to control everything.',
+    'Less boring work waiting tomorrow.',
+  ];
+  s += text('MISSION', MX, 84, { size: 10.5, ls: 3, fill: C.yel });
+  mission.forEach((ln, i) => {
+    if (!ln) return;
+    check(tw(ln, 14) <= MIN, `mobile mission line too long: ${ln}`);
+    s += text(ln, MX, 110 + i * 22, { size: 14, fill: i >= 5 ? C.yel : C.txt, style: typeA(ln, 0.28, 0.4 + i * 0.2) });
+  });
+  s += `<line x1="${MX}" y1="264" x2="${MW - MX}" y2="264" stroke="${C.line2}"/>`;
+  const pk = ctx.kf('pdh', `from{transform:translateX(0px)}to{transform:translateX(${MIN - 30}px)}`);
+  s += `<rect x="${MX}" y="262.5" width="30" height="3" fill="${C.yel}" style="${A(pk, 2.6, 0.8, 'cubic-bezier(.7,0,.3,1)', 'infinite')};animation-direction:alternate"/>`;
+  s += text('DIRECTIVES', MX, 292, { size: 10.5, ls: 3, fill: C.yel });
+  DATA.directives.forEach(([k, v, gloss], i) => {
+    const y = 322 + i * 46, d = 1.6 + i * 0.25, main = `${k} > ${v}`;
+    check(MX + 44 + tw(main, 13.5) <= MW - MX && MX + 44 + tw(gloss, 11) <= MW - MX, `mobile directive too long: ${main}`);
+    s += `<rect class="gy" x="${MX}" y="${y - 12}" width="3" height="32" fill="${C.yel}" style="${A('growy', 0.4, d, 'cubic-bezier(.2,.8,.2,1)')}"/>`;
+    s += text(`0${i + 1}`, MX + 12, y, { size: 13.5, fill: C.yel, weight: 700, style: A('fade', 0.01, d, 'steps(1,end)') });
+    s += textParts([[k, C.txt, 700], [` > ${v}`, C.mut]], MX + 44, y, { size: 13.5, style: typeA(main, 0.3, d + 0.05) });
+    s += text(gloss, MX + 44, y + 19, { size: 11, fill: C.mut, style: A('fade', 0.3, d + 0.3) });
+  });
+  s += glitch(ctx, (col) => text('// AH-01', MW - MX - 6, ctx.h - 12, { size: 9, ls: 2, fill: col || C.dim, anchor: 'end' }), { seed: 3, period: 6.4, delay: 1, dx: 6 });
+  s += noise(ctx, 17, 3, [MX, 70, MIN, 400]) + fr.front;
+  return doc(ctx, '01 // Profile', `${mission.filter(Boolean).join(' ')} Directives: ${DATA.directives.map(([k, v]) => `${k.toLowerCase()} over ${v}`).join('; ')}.`, s);
+}
+
+function mCard(ctx, [code, cls, [status, sc], desc, tags, [mlabel, mfrac]], x, y, w, h, i) {
+  const d0 = 0.2 + i * 0.12, d = cham(x, y, w, h, 12, 'tl br');
+  ctx.def(`<clipPath id="cc${i}"><path d="${d}"/></clipPath>`);
+  let s = `<path d="${d}" fill="${C.card}" stroke="${C.line2}" pathLength="100" style="stroke-dasharray:100;${A('draw', 1.2, d0, 'cubic-bezier(.6,0,.2,1)')}"/>`;
+  s += `<rect class="gx" x="${x + 12}" y="${y}" width="70" height="3" fill="${C.yel}" style="${A('growx', 0.5, d0 + 0.3, 'cubic-bezier(.2,.8,.2,1)')}"/>`;
+  s += text(`OP-0${i + 1}`, x + 18, y + 26, { size: 9.5, ls: 1.8, fill: C.dim });
+  check(18 + tw(code, 22, 2.5) + 16 + tw(status, 10, 1.5) + 32 + 18 <= w, `mobile codename + status collide: ${code}`);
+  s += `<g style="${A('bootin', 0.7, d0 + 0.2)}">` + glitch(ctx, (col) => text(code, x + 18, y + 52, { size: 22, ls: 2.5, weight: 700, fill: col || C.yel }), { seed: 40 + i, period: 7, delay: 2 + i * 1.15, dx: 9 }) + '</g>';
+  s += pill(x + w - 18, y + 14, status, C[sc], d0);
+  check(tw(cls, 10, 1.3) <= w - 36, `mobile class line too long: ${cls}`);
+  s += text(cls, x + 18, y + 74, { size: 10, ls: 1.3, fill: C.cyn, style: typeA(cls, 0.35, d0 + 0.45) });
+  s += `<line x1="${x + 18}" y1="${y + 86}" x2="${x + w - 18}" y2="${y + 86}" stroke="${C.line2}"/>`;
+  desc.forEach((ln, j) => {
+    check(tw(ln, 13.5) <= w - 36, `mobile description too long [${code}]: ${ln}`);
+    s += text(ln, x + 18, y + 109 + j * 21, { size: 13.5, fill: C.txt, style: typeA(ln, 0.22, d0 + 0.7 + j * 0.12) });
+  });
+  const cf = chipsFlow(tags, x + 18, y + 188, w - 36, d0 + 1.2);
+  s += cf.s;
+  const my = y + 188 + cf.h + 26;
+  const mls = 1.3, mx = x + 18 + tw(mlabel, 10.5, mls) + 14, mw = x + w - 18 - mx, n = 20, segW = mw / n;
+  check(mw > 80, `mobile meter has no room: ${mlabel}`);
+  const on = Math.max(1, Math.round(mfrac * n));
+  s += text(mlabel, x + 18, my, { size: 10.5, ls: mls, fill: C.yel, weight: 700 });
+  for (let k = 0; k < n; k++) {
+    const lit = k < on;
+    s += `<rect x="${f1(mx + k * segW)}" y="${my - 9}" width="${f1(segW - 2)}" height="9" fill="${lit ? C.yel : C.line2}"${lit ? ` style="${A('fade', 0.05, d0 + 1.4 + k * 0.04, 'steps(1,end)')}"` : ''}/>`;
+  }
+  ctx.def(`<clipPath id="mc${i}"><rect x="${f1(mx)}" y="${my - 9}" width="${f1(on * segW - 2)}" height="9"/></clipPath>`);
+  const mk = ctx.kf(`mt${i}`, `from{transform:translateX(0px)}to{transform:translateX(${f1(Math.max(segW, on * segW - segW * 2))}px)}`);
+  s += `<g clip-path="url(#mc${i})"><rect x="${f1(mx)}" y="${my - 9}" width="${f1(segW * 2)}" height="9" fill="#fff" fill-opacity=".55" style="${A(mk, 1.6, d0 + 2.4, 'ease-in-out', 'infinite')};animation-direction:alternate"/></g>`;
+  const ck = ctx.kf(`cs${h}`, `0%{transform:translateY(0px);opacity:0}8%{opacity:1}55%{transform:translateY(${h + 40}px);opacity:1}56%,100%{transform:translateY(${h + 40}px);opacity:0}`);
+  s += `<g clip-path="url(#cc${i})"><rect x="${x}" y="${y - 40}" width="${w}" height="40" fill="url(#cs)" style="${A(ck, 9, 1 + i * 1.3, 'linear', 'infinite')}"/></g>`;
+  s += `<path d="M${x + w - 28} ${y + h}H${x + w - 12}L${x + w} ${y + h - 12}V${y + h - 28}" fill="none" stroke="${C.yel}" stroke-width="2" style="${A('pulse', 2.2, i * 0.3, 'ease-in-out', 'infinite')}"/>`;
+  return s;
+}
+function mOperations() {
+  const Y0 = 66, G = 14;
+  // a card's height depends on how many rows its tags wrap onto — measure first
+  const heights = DATA.products.map((p) => 188 + chipsFlow(p[4], 0, 0, MIN - 36, 0).h + 26 + 18);
+  const ctx = new Ctx(Y0 + heights.reduce((a, b) => a + b, 0) + G * (heights.length - 1) + 26, MW);
+  const fr = frame(ctx, { glows: [[MW / 2, ctx.h * 0.3, 300, C.yel, 0.045], [MW / 2, ctx.h * 0.75, 300, C.cyn, 0.05]] });
+  let s = fr.back + header(ctx, '02', 'OPERATIONS', `${DATA.products.length} RUNNING`);
+  let y = Y0;
+  DATA.products.forEach((p, i) => { s += mCard(ctx, p, MX, y, MIN, heights[i], i); y += heights[i] + G; });
+  s += fr.front;
+  return doc(ctx, '02 // Active operations', DATA.products.map(([code, cls, st, desc]) => `${code} (${cls.toLowerCase()}, ${st[0].toLowerCase()}): ${desc.join(' ')}`).join(' '), s);
+}
+
+function mDeployments() {
+  const rows = DATA.deployments, Y0 = 100, EH = 64;
+  const ctx = new Ctx(Y0 + rows.length * EH + 50, MW);
+  const fr = frame(ctx, { glows: [[MW / 2, 260, 300, C.cyn, 0.04]] });
+  let s = fr.back + header(ctx, '03', 'DEPLOY LOG', 'REDACTED');
+  s += text('CLIENT WORK // NAMES WITHHELD', MX, 72, { size: 9.5, ls: 1.8, fill: C.dim });
+  const maxLog = Math.log10(Math.max(...rows.map((r) => r[3])) + 1);
+  const rk = ctx.kf('redact', 'from{transform:translateX(0px)}to{transform:translateX(90px)}');
+  rows.forEach(([date, sector, build, commits], i) => {
+    const y = Y0 + i * EH, d = 0.35 + i * 0.16;
+    check(tw(sector, 12.5) <= MIN && tw(build, 11.5) <= MIN, `mobile deployment row too long: ${sector} / ${build}`);
+    s += `<line x1="${MX}" y1="${y - 18}" x2="${MW - MX}" y2="${y - 18}" stroke="${C.line2}" stroke-opacity=".6"/>`;
+    s += text(date, MX, y, { size: 11, fill: C.mut, style: typeA(date, 0.15, d) });
+    ctx.def(`<clipPath id="rc${i}"><rect x="84" y="${y - 11}" width="64" height="13"/></clipPath>`);
+    s += `<rect x="84" y="${y - 11}" width="64" height="13" fill="${C.redact}" stroke="${C.line2}" style="${A('fade', 0.2, d)}"/>`;
+    s += `<g clip-path="url(#rc${i})"><rect x="60" y="${y - 11}" width="20" height="13" fill="#fff" fill-opacity=".08" style="${A(rk, 2.6, d + i * 0.2, 'ease-in-out', 'infinite')}"/></g>`;
+    const bw = f1((Math.log10(commits + 1) / maxLog) * 170);
+    s += `<rect x="164" y="${y - 8}" width="170" height="6" fill="${C.line2}" fill-opacity=".6"/><rect class="gx" x="164" y="${y - 8}" width="${bw}" height="6" fill="${C.cyn}" style="${A('growx', 0.5, d + 0.3, 'cubic-bezier(.2,.8,.2,1)')}"/>`;
+    s += text(String(commits), MW - MX, y, { size: 12, fill: C.yel, weight: 700, anchor: 'end', style: A('fade', 0.2, d + 0.5) });
+    s += text(sector, MX, y + 20, { size: 12.5, fill: C.txt, style: typeA(sector, 0.3, d + 0.05) });
+    s += text(build, MX, y + 38, { size: 11.5, fill: C.mut, style: typeA(build, 0.3, d + 0.12) });
+  });
+  const total = rows.reduce((a, r) => a + r[3], 0), fy = Y0 + rows.length * EH - 2;
+  const l1 = `> ${rows.length} deployments logged · ${total} commits`, l2 = 'client names withheld';
+  check(tw(l1, 11.5) <= MIN, 'mobile deployment footer too long');
+  const fd = 0.35 + rows.length * 0.16 + 0.4;
+  s += textParts([['> ', C.yel], [l1.slice(2), C.cyn]], MX, fy, { size: 11.5, style: typeA(l1, 0.5, fd) });
+  s += text(l2, MX + 14, fy + 18, { size: 11.5, fill: C.cyn, style: typeA(l2, 0.3, fd + 0.5) });
+  s += `<rect x="${f1(MX + 14 + tw(l2, 11.5) + 6)}" y="${fy + 7}" width="7" height="13" fill="${C.cyn}" style="${A('blink', 1, 0, 'linear', 'infinite')}"/>`;
+  s += fr.front;
+  return doc(ctx, '03 // Deployment log', `Client work, names withheld. ${rows.map(([d, sec, b, c]) => `${d}: ${sec.toLowerCase()} — ${b} (${c} commits)`).join('. ')}.`, s);
+}
+
+function mTelemetry() {
+  const ctx = new Ctx(488, MW);
+  const T = DATA.telemetry, fr = frame(ctx, { glows: [[MW / 2, 330, 260, C.yel, 0.05]] });
+  let s = fr.back + header(ctx, '04', 'TELEMETRY', 'JUL-NOV');
+  T.counters.forEach(([num, label], i) => {
+    const x = MX + (i % 2) * 190, y = 66 + Math.floor(i / 2) * 86;
+    check(tw(label, 9, 1.4) <= 176, `mobile counter label too long: ${label}`);
+    s += `<path d="M${x} ${y + 12}V${y}H${x + 12}" fill="none" stroke="${C.yel}" stroke-width="2"/>`;
+    s += odometer(ctx, num, x + 10, y + 44, 34, 0.4 + i * 0.2, i);
+    s += text(label, x + 10, y + 64, { size: 9, ls: 1.4, fill: C.mut, style: A('fade', 0.3, 0.9 + i * 0.2) });
+  });
+  const max = Math.max(...T.months.map((m) => m[1]));
+  const x0 = 46, base = 396, mh = 112, bw = 50, gap = 20, span = T.months.length * (bw + gap) - gap;
+  check(x0 + span + 10 <= MW - MX + 10, 'mobile chart too wide');
+  [0.25, 0.5, 0.75, 1].forEach((f) => { s += `<line x1="${x0 - 10}" y1="${f1(base - f * mh)}" x2="${x0 + span + 10}" y2="${f1(base - f * mh)}" stroke="${C.line2}" stroke-dasharray="2 4"/>`; });
+  s += `<line x1="${x0 - 10}" y1="${base}" x2="${x0 + span + 10}" y2="${base}" stroke="${C.mut}" stroke-opacity=".5"/>`;
+  T.months.forEach(([m, v], k) => {
+    const bh = f1((v / max) * mh), bx = x0 + k * (bw + gap);
+    s += `<rect class="gy" x="${bx}" y="${f1(base - bh)}" width="${bw}" height="${bh}" fill="url(#seg)" style="${A('growy', 0.9, 0.5 + k * 0.12, 'cubic-bezier(.2,.8,.2,1)')}"/>`;
+    s += text(String(v), bx + bw / 2, base - bh - 7, { size: 10.5, fill: C.txt, anchor: 'middle', style: A('fade', 0.3, 1.2 + k * 0.12) });
+    s += text(m, bx + bw / 2, base + 16, { size: 9.5, ls: 1.8, fill: C.mut, anchor: 'middle' });
+    if (v === max) s += text('PEAK', bx + bw / 2, base - bh - 24, { size: 9, ls: 1.8, fill: C.yel, anchor: 'middle', style: A('blink', 1.3, 2, 'linear', 'infinite') });
+  });
+  const sk = ctx.kf('sample', `from{transform:translateX(0px)}to{transform:translateX(${span + 20}px)}`);
+  s += `<line x1="${x0 - 10}" y1="${base - mh - 28}" x2="${x0 - 10}" y2="${base}" stroke="${C.cyn}" stroke-opacity=".55" style="${A(sk, 3.4, 1.6, 'linear', 'infinite')}"/>`;
+  const tot = T.own + T.client, ow = f1((T.own / tot) * MIN);
+  const lo = `OWN PRODUCTS ${T.own} // ${Math.round((T.own / tot) * 100)}%`, lc = `${Math.round((T.client / tot) * 100)}% // ${T.client} CLIENT WORK`;
+  check(tw(lo, 9.5, 1.2) + tw(lc, 9.5, 1.2) + 12 <= MIN, 'mobile split labels collide');
+  s += text(lo, MX, 446, { size: 9.5, ls: 1.2, fill: C.yel }) + text(lc, MW - MX, 446, { size: 9.5, ls: 1.2, fill: C.cyn, anchor: 'end' });
+  s += `<rect class="gx" x="${MX}" y="454" width="${ow}" height="8" fill="${C.yel}" style="${A('growx', 1, 1.2, 'cubic-bezier(.2,.8,.2,1)')}"/>`;
+  s += `<rect class="gx" x="${f1(MX + ow + 3)}" y="454" width="${f1(MIN - ow - 3)}" height="8" fill="${C.cyn}" style="${A('growx', 0.8, 1.9, 'cubic-bezier(.2,.8,.2,1)')}"/>`;
+  s += fr.front;
+  return doc(ctx, '04 // Telemetry', `${T.counters.map(([n, l]) => `${n} ${l.toLowerCase()}`).join(', ')}. Commits per month: ${T.months.map(([m, v]) => `${m} ${v}`).join(', ')}. Own products ${T.own}, client work ${T.client}.`, s);
+}
+
+function mLoadout() {
+  const BH = 88, G = 10, Y0 = 66, n = DATA.loadout.length;
+  const ctx = new Ctx(Y0 + n * BH + (n - 1) * G + 26, MW);
+  const fr = frame(ctx, { glows: [[MW / 2, 330, 320, C.cyn, 0.045]] });
+  let s = fr.back + header(ctx, '05', 'LOADOUT', `${n} BAYS`);
+  const pk = ctx.kf('bayp', `from{transform:translateX(0px)}to{transform:translateX(${MIN - 28 - 30}px)}`);
+  DATA.loadout.forEach(([name, l1, l2], i) => {
+    const x = MX, y = Y0 + i * (BH + G), d0 = 0.25 + i * 0.15;
+    check(78 + tw(name, 12.5, 1.8) <= MIN - 30 && tw(l1, 12.5) <= MIN - 28 && tw(l2, 12.5) <= MIN - 28, `mobile loadout text too long: ${name}`);
+    s += `<g style="${A('bootin', 0.8, d0)}"><path d="${cham(x, y, MIN, BH, 10, 'tr bl')}" fill="${C.card}" stroke="${C.line2}"/>`;
+    s += text(`BAY-0${i + 1}`, x + 14, y + 24, { size: 9, ls: 1.8, fill: C.dim }) + led(x + MIN - 18, y + 19, C.grn, i * 0.2, 2);
+    s += text(name, x + 78, y + 24, { size: 12.5, ls: 1.8, fill: C.yel, weight: 700 }) + '</g>';
+    s += text(l1, x + 14, y + 48, { size: 12.5, fill: C.txt, style: typeA(l1, 0.3, d0 + 0.35) });
+    s += text(l2, x + 14, y + 67, { size: 12.5, fill: C.txt, style: typeA(l2, 0.3, d0 + 0.5) });
+    s += `<rect x="${x + 14}" y="${y + 76}" width="${MIN - 28}" height="3" fill="${C.line2}"/>`;
+    s += `<rect class="gx" x="${x + 14}" y="${y + 76}" width="${MIN - 28}" height="3" fill="${C.yel}" style="${A('growx', 0.7, d0 + 0.6, 'cubic-bezier(.2,.8,.2,1)')}"/>`;
+    s += `<rect x="${x + 14}" y="${y + 75}" width="30" height="5" fill="#fff" fill-opacity=".7" style="${A(pk, 1.8, d0 + 1.4 + i * 0.2, 'ease-in-out', 'infinite')};animation-direction:alternate"/>`;
+  });
+  s += noise(ctx, 61, 3, [MX, 80, MIN, 500]) + fr.front;
+  return doc(ctx, '05 // Loadout', DATA.loadout.map(([nm, a, b]) => `${nm}: ${a} · ${b}`).join('. ') + '.', s);
+}
+
+function mEot() {
+  const ctx = new Ctx(252, MW);
+  const fr = frame(ctx, { glows: [[MW / 2, 110, 230, C.yel, 0.06]] });
+  let s = fr.back + stripes(ctx, 'st1', 20, 14, MW - 40, 10);
+  s += text('// END OF TRANSMISSION', MW / 2, 52, { size: 10.5, ls: 3.5, fill: C.yel, anchor: 'middle', style: A('bootin', 1, 0.3) });
+  const big = ["LET'S BUILD SOMETHING", 'THAT RUNS WITHOUT YOU.'];
+  big.forEach((t) => check(tw(t, 20) <= MIN, `mobile sign-off too long: ${t}`));
+  s += glitch(ctx, (col) => big.map((t, i) => text(t, MW / 2, 92 + i * 28, { size: 20, weight: 700, fill: col || C.txt, anchor: 'middle' })).join(''), { seed: 91, period: 5.8, delay: 0.8, dx: 10 });
+  const c1 = '> open_channel --linkedin alaahlb', c2 = '--github alaahlb';
+  check(tw(c1, 11.5) <= MIN, 'mobile command too long');
+  s += text(c1, MW / 2, 160, { size: 11.5, fill: C.cyn, anchor: 'middle', style: typeA(c1, 0.7, 0.6) });
+  s += text(c2, MW / 2, 179, { size: 11.5, fill: C.cyn, anchor: 'middle', style: typeA(c2, 0.4, 1.35) });
+  s += `<rect x="${f1(MW / 2 + tw(c2, 11.5) / 2 + 5)}" y="168" width="7" height="13" fill="${C.cyn}" style="${A('blink', 1, 0, 'linear', 'infinite')}"/>`;
+  for (let i = 0; i < 5; i++) {
+    const bh = 3.5 + i * 2;
+    s += `<rect x="${MX + i * 5}" y="${f1(214 - bh)}" width="3" height="${bh}" fill="${C.grn}" style="${A('pulse', 1.4, -i * 0.18, 'steps(2,end)', 'infinite')}"/>`;
+  }
+  s += text('SIGNAL // STABLE', 58, 214, { size: 9.5, ls: 1.6, fill: C.mut });
+  s += text('GMT+4 // UAE', MW - MX, 214, { size: 9.5, ls: 1.6, fill: C.dim, anchor: 'end' });
+  s += stripes(ctx, 'st2', 20, 228, MW - 40, 10, 0.3);
+  s += noise(ctx, 73, 3, [MX, 40, MIN, 150]) + fr.front;
+  return doc(ctx, 'End of transmission', `${big.join(' ')} Reach Alaa on LinkedIn or GitHub: alaahlb.`, s);
+}
+
+/* ── build────────────────────────────────────────────────────────────────── */
 const files = {
   'hero.svg': hero(),
   'btn-linkedin.svg': button({ label: 'LINKEDIN', icon: 'in', solid: true, seed: 1, aria: 'Connect on LinkedIn' }),
@@ -736,12 +1069,24 @@ const files = {
   'telemetry.svg': telemetry(),
   'loadout.svg': loadout(),
   'eot.svg': eot(),
+  // mobile set — same names under m/
+  'm/hero.svg': mHero(),
+  'm/btn-linkedin.svg': button({ label: 'LINKEDIN', icon: 'in', solid: true, seed: 1, aria: 'Connect on LinkedIn', compact: true }),
+  'm/btn-github.svg': button({ label: 'GITHUB', icon: 'gh', col: C.cyn, seed: 2, aria: 'GitHub profile', compact: true }),
+  'm/btn-uae.svg': button({ label: 'UAE', icon: 'flag', col: C.red, seed: 3, aria: 'Based in the United Arab Emirates', compact: true }),
+  'm/btn-email.svg': button({ label: 'alaahalabibusiness@gmail.com', icon: 'mail', col: C.cyn, seed: 4, aria: 'Email alaahalabibusiness@gmail.com', compact: true }),
+  'm/profile.svg': mProfile(),
+  'm/operations.svg': mOperations(),
+  'm/deployments.svg': mDeployments(),
+  'm/telemetry.svg': mTelemetry(),
+  'm/loadout.svg': mLoadout(),
+  'm/eot.svg': mEot(),
 };
 if (problems.length) {
   console.error('Layout check failed:\n  ' + problems.join('\n  '));
   process.exit(1);
 }
-mkdirSync(OUT, { recursive: true });
+mkdirSync(join(OUT, 'm'), { recursive: true });
 let total = 0;
 for (const [name, svg] of Object.entries(files)) {
   writeFileSync(join(OUT, name), svg);
